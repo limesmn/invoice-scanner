@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="bs">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+  <title>Invoice Scanner</title>
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="theme-color" content="#15803d" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Računi" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0a0c10;
+      --surface: #0f1419;
+      --surface2: #131920;
+      --border: #1a2535;
+      --green: #22c55e;
+      --green-dim: #15803d;
+      --green-dark: #0c1a14;
+      --text: #e2e8f0;
+      --text-muted: #4a5568;
+      --text-dim: #94a3b8;
+      --red: #ef4444;
+      --font: 'IBM Plex Mono', 'Courier New', monospace;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font);
+      font-size: 14px;
+      overflow-x: hidden;
+    }
+
+    .app {
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      max-width: 500px;
+      margin: 0 auto;
+      padding: env(safe-area-inset-top, 16px) 16px env(safe-area-inset-bottom, 16px);
+    }
+
+    /* Header */
+    .header {
+      padding: 20px 0 16px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .header-icon {
+      width: 32px; height: 32px;
+      background: linear-gradient(135deg, var(--green-dim), #065f46);
+      border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 16px;
+      flex-shrink: 0;
+    }
+    .header-title { font-size: 18px; font-weight: 400; color: var(--text); }
+    .header-sub { font-size: 10px; color: var(--text-muted); letter-spacing: .1em; text-transform: uppercase; }
+
+    /* Upload / Camera zone */
+    .upload-zone {
+      background: var(--surface);
+      border: 2px dashed var(--border);
+      border-radius: 16px;
+      padding: 32px 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color .2s, background .2s;
+      position: relative;
+      margin-bottom: 16px;
+    }
+    .upload-zone:active { border-color: var(--green); background: var(--green-dark); }
+
+    .upload-icon { font-size: 40px; margin-bottom: 12px; }
+    .upload-title { font-size: 15px; color: var(--text-dim); margin-bottom: 4px; }
+    .upload-sub { font-size: 11px; color: var(--text-muted); }
+
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .btn {
+      padding: 14px 10px;
+      border-radius: 12px;
+      border: none;
+      font-family: var(--font);
+      font-size: 13px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: all .15s;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .btn-camera {
+      background: linear-gradient(135deg, var(--green-dim), #065f46);
+      color: #dcfce7;
+    }
+    .btn-camera:active { transform: scale(.97); }
+    .btn-gallery {
+      background: var(--surface2);
+      color: var(--text-dim);
+      border: 1px solid var(--border);
+    }
+    .btn-gallery:active { background: var(--surface); }
+
+    .btn-analyze {
+      width: 100%;
+      padding: 16px;
+      background: linear-gradient(135deg, var(--green-dim), #065f46);
+      color: #dcfce7;
+      border-radius: 12px;
+      border: none;
+      font-family: var(--font);
+      font-size: 14px;
+      cursor: pointer;
+      margin-bottom: 16px;
+      transition: all .2s;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .btn-analyze:active { transform: scale(.98); }
+    .btn-analyze:disabled { opacity: .45; }
+
+    /* Preview */
+    .preview-wrap {
+      position: relative;
+      border-radius: 12px;
+      overflow: hidden;
+      margin-bottom: 16px;
+      background: #070a0e;
+    }
+    .preview-img {
+      width: 100%;
+      max-height: 220px;
+      object-fit: contain;
+      display: block;
+    }
+    .preview-close {
+      position: absolute;
+      top: 8px; right: 8px;
+      width: 28px; height: 28px;
+      background: #00000088;
+      border: none;
+      border-radius: 50%;
+      color: #fff;
+      font-size: 14px;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+    }
+
+    /* Progress */
+    .progress-wrap { margin-bottom: 16px; }
+    .progress-label {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+    }
+    .progress-bar {
+      height: 4px;
+      background: var(--border);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      background: var(--green);
+      border-radius: 2px;
+      transition: width .3s ease;
+    }
+
+    /* Section header */
+    .section-hdr {
+      font-size: 9px;
+      letter-spacing: .15em;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      margin: 16px 0 8px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .section-hdr::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+
+    /* Field rows */
+    .fields-wrap { margin-bottom: 12px; }
+    .field-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      margin-bottom: 6px;
+    }
+    .field-row.payment { background: var(--green-dark); border-color: #1a3a2a; }
+    .field-label { font-size: 9px; color: var(--text-muted); margin-bottom: 2px; }
+    .field-value { font-size: 13px; color: var(--text); word-break: break-all; }
+    .field-value.amount { font-size: 18px; color: var(--green); font-weight: 600; }
+    .field-null { font-size: 12px; color: #2d3a4a; font-style: italic; }
+
+    .copy-btn {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-size: 10px;
+      font-family: var(--font);
+      cursor: pointer;
+      white-space: nowrap;
+      -webkit-tap-highlight-color: transparent;
+      min-width: 60px;
+      text-align: center;
+    }
+    .copy-btn.done { background: #1e4d3a; border-color: var(--green); color: #4ade80; }
+
+    /* Copy all bar */
+    .copy-all-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--green-dark);
+      border: 1px solid #1a3a2a;
+      border-radius: 10px;
+      padding: 10px 14px;
+      margin-bottom: 6px;
+    }
+    .copy-all-label { font-size: 11px; color: #4ade80; }
+    .copy-all-btn {
+      background: #1e4d3a;
+      border: 1px solid var(--green);
+      color: #4ade80;
+      padding: 6px 14px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-family: var(--font);
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Error */
+    .error { background: #1a0f0f; border: 1px solid #7f1d1d; border-radius: 10px; padding: 12px; color: #fca5a5; font-size: 12px; margin-bottom: 12px; }
+
+    /* Install banner */
+    .install-banner {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .install-banner-text { flex: 1; font-size: 11px; color: var(--text-muted); line-height: 1.5; }
+    .install-banner-btn {
+      background: var(--green-dim);
+      border: none;
+      color: #dcfce7;
+      padding: 8px 12px;
+      border-radius: 7px;
+      font-size: 11px;
+      font-family: var(--font);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    /* Offline badge */
+    .offline-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 9px;
+      color: var(--text-muted);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 3px 8px;
+      margin-left: auto;
+    }
+    .offline-dot { width: 5px; height: 5px; background: var(--green); border-radius: 50%; }
+
+    /* Reset btn */
+    .btn-reset {
+      width: 100%;
+      padding: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--text-muted);
+      font-family: var(--font);
+      font-size: 13px;
+      cursor: pointer;
+      margin-top: 8px;
+    }
+
+    .hidden { display: none !important; }
+    .spinner {
+      display: inline-block;
+      width: 14px; height: 14px;
+      border: 2px solid #1e4d3a;
+      border-top-color: #4ade80;
+      border-radius: 50%;
+      animation: spin .7s linear infinite;
+      vertical-align: middle;
+      margin-right: 6px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+<div class="app">
+
+  <!-- Header -->
+  <div class="header">
+    <div class="header-icon">📋</div>
+    <div>
+      <div class="header-title">Invoice Scanner</div>
+      <div class="header-sub">Offline · OCR · Plaćanje</div>
+    </div>
+    <div class="offline-badge">
+      <div class="offline-dot"></div>
+      offline
+    </div>
+  </div>
+
+  <!-- Install banner (shown if installable) -->
+  <div class="install-banner hidden" id="installBanner">
+    <div style="font-size:20px">📲</div>
+    <div class="install-banner-text">Dodaj na početni ekran za offline pristup bez browsera</div>
+    <button class="install-banner-btn" id="installBtn">Instaliraj</button>
+  </div>
+
+  <!-- Error -->
+  <div class="error hidden" id="errorBox"></div>
+
+  <!-- Phase 1: Upload -->
+  <div id="phaseUpload">
+    <div class="btn-row">
+      <button class="btn btn-camera" onclick="openCamera()">
+        📷 Kamera
+      </button>
+      <button class="btn btn-gallery" onclick="document.getElementById('fileInput').click()">
+        🖼️ Galerija
+      </button>
+    </div>
+    <div class="upload-zone" onclick="document.getElementById('fileInput').click()">
+      <div class="upload-icon">📂</div>
+      <div class="upload-title">Ili klikni ovdje</div>
+      <div class="upload-sub">JPG · PNG · WEBP</div>
+    </div>
+    <input type="file" id="fileInput" accept="image/*" class="hidden" onchange="handleFile(this.files[0])" />
+    <input type="file" id="cameraInput" accept="image/*" capture="environment" class="hidden" onchange="handleFile(this.files[0])" />
+  </div>
+
+  <!-- Phase 2: Preview + Analyze -->
+  <div id="phasePreview" class="hidden">
+    <div class="preview-wrap">
+      <img id="previewImg" class="preview-img" />
+      <button class="preview-close" onclick="reset()">✕</button>
+    </div>
+    <button class="btn-analyze" id="analyzeBtn" onclick="analyze()">
+      ⚡ Analiziraj račun
+    </button>
+  </div>
+
+  <!-- Phase 3: Progress -->
+  <div id="phaseProgress" class="hidden">
+    <div class="progress-wrap">
+      <div class="progress-label">
+        <span id="progressLabel">Inicijalizacija...</span>
+        <span id="progressPct">0%</span>
+      </div>
+      <div class="progress-bar">
+        <div class="progress-fill" id="progressFill" style="width:0%"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Phase 4: Results -->
+  <div id="phaseResults" class="hidden">
+
+    <div class="copy-all-bar">
+      <div class="copy-all-label">💳 Polja za plaćanje</div>
+      <button class="copy-all-btn" onclick="copyAll()">⧉ Kopiraj sve</button>
+    </div>
+
+    <div class="fields-wrap" id="paymentFields"></div>
+
+    <div class="section-hdr">Informacije o dobavljaču</div>
+    <div class="fields-wrap" id="infoFields"></div>
+
+    <button class="btn-reset" onclick="reset()">↩ Novi račun</button>
+  </div>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script>
+// ─── Config ────────────────────────────────────────────────────────
+const FIELD_DEFS = [
+  { key: "broj_racuna",   label: "Broj računa",       icon: "📄", payment: true },
+  { key: "datum_racuna",  label: "Datum računa",       icon: "📅", payment: false },
+  { key: "rok_placanja",  label: "Rok plaćanja",       icon: "⏰", payment: true },
+  { key: "ukupan_iznos",  label: "Ukupan iznos",       icon: "💵", payment: true, amount: true },
+  { key: "valuta",        label: "Valuta",             icon: "💱", payment: false },
+  { key: "iban",          label: "IBAN / Žiro račun",  icon: "🏦", payment: true },
+  { key: "banka",         label: "Banka",              icon: "🏛️", payment: false },
+  { key: "poziv_na_broj", label: "Poziv na broj",      icon: "🔗", payment: true },
+  { key: "svrha_placanja",label: "Svrha plaćanja",     icon: "📝", payment: true },
+  { key: "naziv_dobavljaca", label: "Dobavljač",       icon: "🏢", payment: false },
+  { key: "adresa",        label: "Adresa",             icon: "📍", payment: false },
+  { key: "pdv_broj",      label: "PDV / PIB broj",     icon: "🔢", payment: false },
+];
+
+// ─── State ─────────────────────────────────────────────────────────
+let currentFile = null;
+let extractedFields = {};
+let copiedState = {};
+let deferredInstall = null;
+
+// ─── PWA Install ───────────────────────────────────────────────────
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  deferredInstall = e;
+  document.getElementById("installBanner").classList.remove("hidden");
+});
+
+document.getElementById("installBtn").addEventListener("click", async () => {
+  if (!deferredInstall) return;
+  deferredInstall.prompt();
+  const { outcome } = await deferredInstall.userChoice;
+  if (outcome === "accepted") {
+    document.getElementById("installBanner").classList.add("hidden");
+  }
+});
+
+// ─── Service Worker ────────────────────────────────────────────────
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/sw.js").catch(() => {});
+}
+
+// ─── File handling ─────────────────────────────────────────────────
+function openCamera() {
+  document.getElementById("cameraInput").click();
+}
+
+function handleFile(file) {
+  if (!file) return;
+  currentFile = file;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    document.getElementById("previewImg").src = e.target.result;
+    show("phasePreview");
+    hide("phaseUpload");
+    hideError();
+  };
+  reader.readAsDataURL(file);
+}
+
+// ─── OCR + Extraction ──────────────────────────────────────────────
+async function analyze() {
+  if (!currentFile) return;
+  show("phaseProgress");
+  hide("phasePreview");
+  setProgress(0, "Učitavam sliku...");
+  hideError();
+
+  try {
+    const result = await Tesseract.recognize(currentFile, "hrv+eng", {
+      logger: (m) => {
+        if (m.status === "recognizing text") {
+          const pct = Math.round(m.progress * 100);
+          setProgress(pct, `OCR u toku... ${pct}%`);
+        } else if (m.status === "loading language traineddata") {
+          setProgress(5, "Preuzimam jezični model (jednom)...");
+        } else if (m.status === "initializing api") {
+          setProgress(10, "Inicijalizacija OCR engine...");
+        }
+      }
+    });
+
+    setProgress(100, "Ekstrakcija polja...");
+    const text = result.data.text;
+    extractedFields = extractFields(text);
+
+    setTimeout(() => {
+      hide("phaseProgress");
+      renderResults();
+      show("phaseResults");
+    }, 400);
+
+  } catch (err) {
+    hide("phaseProgress");
+    show("phasePreview");
+    showError("OCR greška. Provjeri da je slika jasna i pokušaj ponovo.");
+    console.error(err);
+  }
+}
+
+function extractFields(text) {
+  const t = text;
+  const ex = (patterns) => {
+    for (const p of patterns) {
+      const m = t.match(p);
+      if (m?.[1]) return m[1].trim();
+    }
+    return null;
+  };
+
+  return {
+    broj_racuna:    ex([/ra[čc]un\s*br[oj]*[.:\s#]*([A-Z0-9][\w\-\/]+)/i, /faktura[^\d]*(\d[\d\/-]+)/i, /invoice\s*no[.:\s]*([\w\/-]+)/i, /br\.\s*(\d[\d\/-]+)/i]),
+    datum_racuna:   ex([/datum\s*(ra[čc]una|izdavanja|fakture)?[:\s]+(\d{1,2}[.\/\-]\d{1,2}[.\/\-]\d{2,4})/i, /issued?[:\s]+(\d{1,2}[.\/\-]\d{1,2}[.\/\-]\d{2,4})/i]).replace ? fixDateMatch(text) : null,
+    rok_placanja:   ex([/rok\s*(pla[ćc]anja|dospi[jy]e[ćc]a)?[:\s]+(\d{1,2}[.\/\-]\d{1,2}[.\/\-]\d{2,4})/i, /dospi[jy]ev[^\d]*(\d{1,2}[.\/\-]\d{1,2}[.\/\-]\d{2,4})/i, /due\s*date?[:\s]+(\d{1,2}[.\/\-]\d{1,2}[.\/\-]\d{2,4})/i]),
+    ukupan_iznos:   ex([/ukupno\s*(za\s*pla[ćc]anje)?[:\s]+([0-9.,]+)/i, /total[:\s]+([0-9.,]+)/i, /iznos[:\s]+([0-9.,]+)/i, /svega[:\s]+([0-9.,]+)/i]),
+    valuta:         ex([/\b(EUR|BAM|RSD|HRK|USD|CHF|GBP)\b/]),
+    iban:           ex([/IBAN[:\s]*([A-Z]{2}\d{2}[\d\s]{10,30})/i, /žiro\s*ra[čc]un[:\s]*([\d\-]{10,30})/i, /account[:\s]*([A-Z]{2}\d{2}[\w\s]{10,})/i]),
+    banka:          ex([/banka[:\s]+([^\n,]{4,40})/i, /bank[:\s]+([^\n,]{4,40})/i, /kod\s*banke[:\s]+([^\n]{4,30})/i]),
+    poziv_na_broj:  ex([/poziv\s*(na\s*broj)?[:\s]+([\d\-\/]+)/i, /referenc[^\s]*[:\s]+([\w\-\/]+)/i, /model[:\s]+([\d]+)/i]),
+    svrha_placanja: ex([/svrha[:\s]+([^\n]{4,80})/i, /opis[:\s]+([^\n]{4,80})/i, /namjena[:\s]+([^\n]{4,60})/i, /description[:\s]+([^\n]{4,80})/i]),
+    naziv_dobavljaca: ex([/dobavlja[čc][:\s]+([^\n]{3,50})/i, /izdava[čc][:\s]+([^\n]{3,50})/i, /prodavac[:\s]+([^\n]{3,50})/i]),
+    adresa:         ex([/adresa[:\s]+([^\n]{5,60})/i, /address[:\s]+([^\n]{5,60})/i]),
+    pdv_broj:       ex([/PDV\s*broj[:\s]*([\w]+)/i, /PIB[:\s]*([\d]+)/i, /OIB[:\s]*([\d]+)/i, /VAT[:\s]*([\w]+)/i, /MBS[:\s]*([\w]+)/i]),
+  };
+}
+
+function fixDateMatch(text) {
+  const m = text.match(/datum[^:]*[:\s]+(\d{1,2}[.\/\-]\d{1,2}[.\/\-]\d{2,4})/i);
+  return m?.[1] ?? null;
+}
+
+// ─── Render results ─────────────────────────────────────────────────
+function renderResults() {
+  const payment = FIELD_DEFS.filter(f => f.payment);
+  const info = FIELD_DEFS.filter(f => !f.payment);
+  document.getElementById("paymentFields").innerHTML = payment.map(fieldHTML).join("");
+  document.getElementById("infoFields").innerHTML = info.map(fieldHTML).join("");
+}
+
+function fieldHTML(f) {
+  const val = extractedFields[f.key];
+  const isAmount = f.amount;
+  const displayVal = isAmount && val && extractedFields.valuta
+    ? `${val} ${extractedFields.valuta}`
+    : val;
+
+  return `
+    <div class="field-row${f.payment ? " payment" : ""}">
+      <div style="min-width:0">
+        <div class="field-label">${f.icon} ${f.label}</div>
+        ${val
+          ? `<div class="field-value${isAmount ? " amount" : ""}">${displayVal}</div>`
+          : `<div class="field-null">nije pronađeno</div>`
+        }
+      </div>
+      ${val ? `<button class="copy-btn" id="copy-${f.key}" onclick="copyField('${f.key}','${escVal(displayVal)}')">${copiedState[f.key] ? "✓" : "⧉"}</button>` : ""}
+    </div>`;
+}
+
+function escVal(s) {
+  return (s || "").replace(/'/g, "\\'");
+}
+
+function copyField(key, val) {
+  navigator.clipboard.writeText(val).catch(() => {});
+  copiedState[key] = true;
+  const btn = document.getElementById(`copy-${key}`);
+  if (btn) { btn.textContent = "✓"; btn.classList.add("done"); }
+  setTimeout(() => {
+    copiedState[key] = false;
+    if (btn) { btn.textContent = "⧉"; btn.classList.remove("done"); }
+  }, 1800);
+}
+
+function copyAll() {
+  const payment = FIELD_DEFS.filter(f => f.payment);
+  const lines = payment
+    .filter(f => extractedFields[f.key])
+    .map(f => {
+      const val = f.amount && extractedFields.valuta
+        ? `${extractedFields[f.key]} ${extractedFields.valuta}`
+        : extractedFields[f.key];
+      return `${f.label}: ${val}`;
+    });
+  navigator.clipboard.writeText(lines.join("\n")).catch(() => {});
+  const btn = document.querySelector(".copy-all-btn");
+  btn.textContent = "✓ Kopirano!";
+  setTimeout(() => btn.textContent = "⧉ Kopiraj sve", 2000);
+}
+
+// ─── Progress ───────────────────────────────────────────────────────
+function setProgress(pct, label) {
+  document.getElementById("progressFill").style.width = pct + "%";
+  document.getElementById("progressLabel").textContent = label;
+  document.getElementById("progressPct").textContent = pct + "%";
+}
+
+// ─── Helpers ────────────────────────────────────────────────────────
+function show(id) { document.getElementById(id).classList.remove("hidden"); }
+function hide(id) { document.getElementById(id).classList.add("hidden"); }
+function showError(msg) {
+  const el = document.getElementById("errorBox");
+  el.textContent = "⚠️ " + msg;
+  el.classList.remove("hidden");
+}
+function hideError() { document.getElementById("errorBox").classList.add("hidden"); }
+
+function reset() {
+  currentFile = null;
+  extractedFields = {};
+  copiedState = {};
+  document.getElementById("previewImg").src = "";
+  document.getElementById("fileInput").value = "";
+  document.getElementById("cameraInput").value = "";
+  ["phasePreview","phaseProgress","phaseResults"].forEach(hide);
+  show("phaseUpload");
+  hideError();
+}
+</script>
+</body>
+</html>
